@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Escala Astronómica</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app-shell">
+    <header class="hud-top">
+      <h1>Escala Astronómica</h1>
+      <div class="hud-readout" id="scale-readout">Escala: 1.00 UA</div>
+    </header>
+
+    <main id="viewport">
+      <canvas id="space-canvas"></canvas>
+    </main>
+
+    <footer class="hud-bottom">
+      <button id="btn-zoom-out" type="button">-</button>
+      <button id="btn-reset" type="button">Centrar</button>
+      <button id="btn-zoom-in" type="button">+</button>
+    </footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
