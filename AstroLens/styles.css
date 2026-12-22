@@ -36,7 +36,8 @@ html, body {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  z-index: 2;
+  gap: 10px;
+  z-index: 4;
 }
 
 .hud-top h1 {
@@ -44,10 +45,82 @@ html, body {
   font-weight: 600;
 }
 
+.hud-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .hud-readout {
   font-size: 0.8rem;
   color: #8ab4f8;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+#btn-extra-menu {
+  background: #141c30;
+  color: #e6ecf5;
+  border: 1px solid #263354;
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 0.9rem;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+#btn-extra-menu[aria-expanded="true"] {
+  background: #25365e;
+  border-color: #5b8def;
+}
+
+.extra-menu {
+  position: absolute;
+  top: 52px;
+  right: 16px;
+  width: 240px;
+  background: rgba(12, 18, 33, 0.98);
+  border: 1px solid #2a395e;
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  z-index: 10;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+}
+
+.extra-menu[hidden] {
+  display: none;
+}
+
+.menu-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.menu-row-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.78rem;
+  color: #c8d6f0;
+}
+
+.menu-value {
+  color: #8ab4f8;
+  font-variant-numeric: tabular-nums;
+}
+
+#arrow-speed-range {
+  width: 100%;
+  accent-color: #5b8def;
+  cursor: pointer;
+}
+
+.desktop-only-control {
+  display: none;
 }
 
 .hud-epoch {
@@ -137,7 +210,8 @@ html, body {
 
 .hud-epoch button,
 .hud-time button,
-.hud-bottom button {
+.hud-bottom button,
+.extra-menu button {
   background: #141c30;
   color: #e6ecf5;
   border: 1px solid #263354;
@@ -161,6 +235,12 @@ html, body {
   color: #ffffff;
 }
 
+.extra-menu button {
+  padding: 7px 10px;
+  font-size: 0.78rem;
+  text-align: left;
+}
+
 .hud-bottom {
   padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
   background: rgba(9, 13, 24, 0.9);
@@ -180,14 +260,18 @@ html, body {
 @media (hover: hover) {
   .hud-epoch button:hover,
   .hud-time button:hover,
-  .hud-bottom button:hover {
+  .hud-bottom button:hover,
+  .extra-menu button:hover,
+  #btn-extra-menu:hover {
     background: #1e2a47;
   }
 }
 
 .hud-epoch button:active,
 .hud-time button:active,
-.hud-bottom button:active {
+.hud-bottom button:active,
+.extra-menu button:active,
+#btn-extra-menu:active {
   background: #2a3a61;
 }
 
@@ -197,6 +281,10 @@ html, body {
     width: 100%;
     border-left: none;
     border-right: none;
+  }
+
+  .desktop-only-control {
+    display: flex;
   }
 
   .hud-epoch {

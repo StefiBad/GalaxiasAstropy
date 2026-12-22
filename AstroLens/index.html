@@ -10,8 +10,24 @@
   <div id="app-shell">
     <header class="hud-top">
       <h1>Escala Astronómica</h1>
-      <div class="hud-readout" id="scale-readout">Escala: 1.00 UA</div>
+      <div class="hud-top-actions">
+        <div class="hud-readout" id="scale-readout">Escala: 1.00 UA</div>
+        <button id="btn-extra-menu" type="button" aria-expanded="false" aria-controls="extra-menu" title="Más acciones">⋯</button>
+      </div>
     </header>
+
+    <aside id="extra-menu" class="extra-menu" hidden aria-label="Acciones extra">
+      <div class="menu-section desktop-only-control" id="arrow-speed-control">
+        <div class="menu-row-header">
+          <label for="arrow-speed-range">Velocidad flechas</label>
+          <span class="menu-value" id="arrow-speed-value">420 px/s</span>
+        </div>
+        <input id="arrow-speed-range" type="range" min="120" max="1600" step="40" value="420">
+      </div>
+      <div class="menu-section">
+        <button id="btn-clear-trails" type="button">Limpiar estelas</button>
+      </div>
+    </aside>
 
     <section class="hud-epoch" aria-label="Fecha de efemérides">
       <div class="epoch-display" id="epoch-display">Época: cargando...</div>

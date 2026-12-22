@@ -1,6 +1,12 @@
 const canvas = document.getElementById('space-canvas');
 const ctx = canvas.getContext('2d');
 const readout = document.getElementById('scale-readout');
+const btnExtraMenu = document.getElementById('btn-extra-menu');
+const extraMenu = document.getElementById('extra-menu');
+const arrowSpeedControl = document.getElementById('arrow-speed-control');
+const arrowSpeedRange = document.getElementById('arrow-speed-range');
+const arrowSpeedValue = document.getElementById('arrow-speed-value');
+const btnClearTrails = document.getElementById('btn-clear-trails');
 const epochDisplay = document.getElementById('epoch-display');
 const epochInput = document.getElementById('epoch-input');
 const btnEpochGo = document.getElementById('btn-epoch-go');
@@ -13,6 +19,7 @@ const btnFaster = document.getElementById('btn-time-faster');
 const KM_FALLBACK = 149597870.7;
 const MS_PER_DAY = 86400000;
 const J2000_MS = Date.UTC(2000, 0, 1, 12, 0, 0);
+const ARROW_SPEED_STORAGE_KEY = 'astrolens_arrow_pan_px_s';
 const bodies = typeof CELESTIAL_BODIES !== 'undefined' ? [...CELESTIAL_BODIES] : [];
 
 const TIME_SCALES = [
@@ -39,7 +46,8 @@ const camera = {
   z: INITIAL_CAMERA.z,
   pxPerAU: INITIAL_CAMERA.pxPerAU,
   minPxPerAU: 0.05,
-  maxPxPerAU: 5000000
+  maxPxPerAU: 5000000,
+  arrowPanSpeedPxPerSec: 420
 };
 
 const sim = {
@@ -64,6 +72,61 @@ let lastPinchDist = null;
 let width = 0;
 let height = 0;
 let lastFrameTime = performance.now();
+
+// Detecta si la app corre en un entorno de PC (pantalla ancha y puntero fino).
+function isDesktopEnvironment() {
+  return window.matchMedia('(min-width: 900px) and (hover: hover) and (pointer: fine)').matches;
+}
+
+// Sincroniza la visibilidad del control de velocidad de flechas según el dispositivo.
+function syncDesktopControls() {
+  const isDesktop = isDesktopEnvironment();
+  arrowSpeedControl.hidden = !isDesktop;
+  if (!isDesktop) {
+    pressedKeys.delete('ArrowLeft');
+    pressedKeys.delete('ArrowRight');
+    pressedKeys.delete('ArrowUp');
+    pressedKeys.delete('ArrowDown');
+  }
+}
+
+// Abre o cierra el menú desplegable de acciones extra en la esquina superior derecha.
+function setExtraMenuOpen(open) {
+  extraMenu.hidden = !open;
+  btnExtraMenu.setAttribute('aria-expanded', String(open));
+}
+
+// Carga la velocidad guardada para las flechas de cámara desde localStorage.
+function loadArrowPanSpeed() {
+  try {
+    const raw = localStorage.getItem(ARROW_SPEED_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed)) return;
+    const min = Number(arrowSpeedRange.min) || 120;
+    const max = Number(arrowSpeedRange.max) || 1600;
+    setArrowPanSpeed(Math.min(max, Math.max(min, parsed)));
+  } catch (_) {}
+}
+
+// Actualiza la velocidad de desplazamiento con flechas y su etiqueta en el menú.
+function setArrowPanSpeed(pxPerSec) {
+  camera.arrowPanSpeedPxPerSec = pxPerSec;
+  arrowSpeedRange.value = String(pxPerSec);
+  arrowSpeedValue.textContent = `${pxPerSec} px/s`;
+  try {
+    localStorage.setItem(ARROW_SPEED_STORAGE_KEY, String(pxPerSec));
+  } catch (_) {}
+}
+
+// Reinicia las estelas de todos los cuerpos conservando sus posiciones actuales.
+function clearTrails() {
+  bodies.forEach((b) => {
+    sim.trails.set(b.id, [{ ...b.positionAU }]);
+  });
+  sim.trailTimerSec = 0;
+  render();
+}
 
 // Resuelve la URL base del API sin tocar el código fuente.
 function getApiBase() {
@@ -420,7 +483,7 @@ function advanceSimulation(realDeltaSec) {
 // Desplaza y hace zoom continuo en la cámara según las flechas y las teclas I/O pulsadas.
 function updateKeyboardCamera(realDeltaSec) {
   const clampedReal = Math.min(realDeltaSec, 0.1);
-  const panSpeedPxPerSec = 420;
+  const panSpeedPxPerSec = camera.arrowPanSpeedPxPerSec;
   let dxPx = 0;
   let dyPx = 0;
 
@@ -462,6 +525,7 @@ function preloadTextures() {
 
 // Ajusta el tamaño interno del canvas al DPR de la pantalla y redibuja.
 function resize() {
+  syncDesktopControls();
   const rect = canvas.parentElement.getBoundingClientRect();
   const dpr = window.devicePixelRatio || 1;
   width = rect.width;
@@ -664,6 +728,29 @@ async function bootstrapEphemeris() {
   if (fallback) applyEphemerisData(fallback, 'Kepler (sin API)');
 }
 
+btnExtraMenu.addEventListener('click', (e) => {
+  e.stopPropagation();
+  setExtraMenuOpen(extraMenu.hidden);
+});
+
+extraMenu.addEventListener('click', (e) => {
+  e.stopPropagation();
+});
+
+document.addEventListener('click', () => {
+  if (!extraMenu.hidden) setExtraMenuOpen(false);
+});
+
+arrowSpeedRange.addEventListener('input', () => {
+  if (!isDesktopEnvironment()) return;
+  setArrowPanSpeed(Number(arrowSpeedRange.value));
+});
+
+btnClearTrails.addEventListener('click', () => {
+  clearTrails();
+  setExtraMenuOpen(false);
+});
+
 btnEpochGo.addEventListener('click', () => {
   if (!epochInput.value) return;
   loadEpochFromApi(epochInput.value);
@@ -681,6 +768,10 @@ epochInput.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('keydown', (e) => {
+  if (e.code === 'Escape' && !extraMenu.hidden) {
+    setExtraMenuOpen(false);
+    return;
+  }
   if (isTypingTarget(e.target)) return;
   const tracked = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyI', 'KeyO'];
   if (tracked.includes(e.code)) {
@@ -698,6 +789,7 @@ window.addEventListener('blur', () => {
 });
 
 canvas.addEventListener('pointerdown', (e) => {
+  if (!extraMenu.hidden) setExtraMenuOpen(false);
   canvas.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pointers.size === 2) {
@@ -761,6 +853,7 @@ document.getElementById('btn-reset').addEventListener('click', () => {
 });
 
 window.addEventListener('resize', resize);
+loadArrowPanSpeed();
 updateTimeHUD();
 initPhysicsState();
 preloadTextures();
