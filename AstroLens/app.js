@@ -37,7 +37,9 @@ const INITIAL_CAMERA = {
   x: 1.0,
   y: 0,
   z: 0,
-  pxPerAU: 180
+  pxPerAU: 180,
+  yaw: 0,
+  pitch: 1.15
 };
 
 const camera = {
@@ -47,7 +49,15 @@ const camera = {
   pxPerAU: INITIAL_CAMERA.pxPerAU,
   minPxPerAU: 0.05,
   maxPxPerAU: 5000000,
-  arrowPanSpeedPxPerSec: 420
+  yaw: INITIAL_CAMERA.yaw,
+  pitch: INITIAL_CAMERA.pitch,
+  maxPitch: Math.PI / 2 - 0.03,
+  arrowPanSpeedPxPerSec: 420,
+  basis: {
+    right: { x: 1, y: 0, z: 0 },
+    up: { x: 0, y: 1, z: 0 },
+    forward: { x: 0, y: 0, z: 1 }
+  }
 };
 
 const sim = {
@@ -72,6 +82,34 @@ let lastPinchDist = null;
 let width = 0;
 let height = 0;
 let lastFrameTime = performance.now();
+
+// Calcula el producto escalar entre dos vectores 3D.
+function dot3(a, b) {
+  return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+// Actualiza la matriz de rotación 3x3 y los tres vectores ortonormales de la cámara según yaw y pitch.
+function updateCameraBasis() {
+  const cy = Math.cos(camera.yaw);
+  const sy = Math.sin(camera.yaw);
+  const cp = Math.cos(camera.pitch);
+  const sp = Math.sin(camera.pitch);
+
+  // Matriz R = Rx(pitch) * Ry(yaw) proyectada sobre los ejes base del mundo.
+  camera.basis.right = { x: cy, y: 0, z: -sy };
+  camera.basis.up = { x: sy * sp, y: cp, z: cy * sp };
+  camera.basis.forward = { x: sy * cp, y: -sp, z: cy * cp };
+}
+
+// Desplaza el punto objetivo de la cámara en el plano de pantalla (right/up).
+function panCameraByScreenPixels(dxPx, dyPx) {
+  const scale = 1 / camera.pxPerAU;
+  const r = camera.basis.right;
+  const u = camera.basis.up;
+  camera.x += (-dxPx * r.x + dyPx * u.x) * scale;
+  camera.y += (-dxPx * r.y + dyPx * u.y) * scale;
+  camera.z += (-dxPx * r.z + dyPx * u.z) * scale;
+}
 
 // Detecta si la app corre en un entorno de PC (pantalla ancha y puntero fino).
 function isDesktopEnvironment() {
@@ -296,7 +334,7 @@ function setTimeScaleIndex(nextIndex) {
   updateTimeHUD();
 }
 
-// Centra la cámara en el punto medio Tierra-Luna (o en la Tierra si falta la Luna) y restablece el zoom.
+// Centra la cámara en el punto medio Tierra-Luna y restablece el ángulo y zoom iniciales.
 function centerCameraOnEarthMoon() {
   const earth = bodies.find((b) => b.id === 'earth');
   const moon = bodies.find((b) => b.id === 'moon');
@@ -310,6 +348,9 @@ function centerCameraOnEarthMoon() {
     camera.z = earth.positionAU.z;
   }
   camera.pxPerAU = INITIAL_CAMERA.pxPerAU;
+  camera.yaw = INITIAL_CAMERA.yaw;
+  camera.pitch = INITIAL_CAMERA.pitch;
+  updateCameraBasis();
 }
 
 // Normaliza posiciones, velocidades y aceleraciones iniciales y crea las estelas de cada cuerpo.
@@ -487,14 +528,13 @@ function updateKeyboardCamera(realDeltaSec) {
   let dxPx = 0;
   let dyPx = 0;
 
-  if (pressedKeys.has('ArrowLeft')) dxPx -= panSpeedPxPerSec * clampedReal;
-  if (pressedKeys.has('ArrowRight')) dxPx += panSpeedPxPerSec * clampedReal;
-  if (pressedKeys.has('ArrowUp')) dyPx -= panSpeedPxPerSec * clampedReal;
-  if (pressedKeys.has('ArrowDown')) dyPx += panSpeedPxPerSec * clampedReal;
+  if (pressedKeys.has('ArrowLeft')) dxPx += panSpeedPxPerSec * clampedReal;
+  if (pressedKeys.has('ArrowRight')) dxPx -= panSpeedPxPerSec * clampedReal;
+  if (pressedKeys.has('ArrowUp')) dyPx += panSpeedPxPerSec * clampedReal;
+  if (pressedKeys.has('ArrowDown')) dyPx -= panSpeedPxPerSec * clampedReal;
 
   if (dxPx !== 0 || dyPx !== 0) {
-    camera.x += dxPx / camera.pxPerAU;
-    camera.y -= dyPx / camera.pxPerAU;
+    panCameraByScreenPixels(dxPx, dyPx);
   }
 
   const zoomRatePerSec = 2.4;
@@ -536,15 +576,20 @@ function resize() {
   render();
 }
 
-// Proyecta una coordenada 3D en UA a coordenadas de pantalla relativas a la cámara.
+// Proyecta un vector 3D en UA usando la matriz/base ortonormal de la cámara.
 function project3DToScreen(pos) {
-  const rx = pos.x - camera.x;
-  const ry = pos.y - camera.y;
-  const rz = pos.z - camera.z;
+  const rel = {
+    x: pos.x - camera.x,
+    y: pos.y - camera.y,
+    z: pos.z - camera.z
+  };
+  const camX = dot3(rel, camera.basis.right);
+  const camY = dot3(rel, camera.basis.up);
+  const camZ = dot3(rel, camera.basis.forward);
   return {
-    x: width / 2 + rx * camera.pxPerAU,
-    y: height / 2 - ry * camera.pxPerAU,
-    depth: rz
+    x: width / 2 + camX * camera.pxPerAU,
+    y: height / 2 - camY * camera.pxPerAU,
+    depth: camZ
   };
 }
 
@@ -572,6 +617,61 @@ function getTrailColor(id) {
   if (id === 'sun') return 'rgba(245, 158, 11, 0.25)';
   if (id === 'moon') return 'rgba(156, 163, 175, 0.35)';
   return 'rgba(59, 130, 246, 0.30)';
+}
+
+// Dibuja un indicador tridimensional de ejes X, Y, Z en la esquina inferior derecha.
+function drawOrientationGizmo() {
+  const boxSize = 68;
+  const margin = 14;
+  const cx = width - boxSize / 2 - margin;
+  const cy = height - boxSize / 2 - margin;
+  const axisLen = 22;
+
+  const axes = [
+    { dir: { x: 1, y: 0, z: 0 }, color: '#f87171', label: 'X' },
+    { dir: { x: 0, y: 1, z: 0 }, color: '#4ade80', label: 'Y' },
+    { dir: { x: 0, y: 0, z: 1 }, color: '#60a5fa', label: 'Z' }
+  ].map((axis) => ({
+    ...axis,
+    sx: dot3(axis.dir, camera.basis.right),
+    sy: dot3(axis.dir, camera.basis.up),
+    depth: dot3(axis.dir, camera.basis.forward)
+  }));
+
+  axes.sort((a, b) => a.depth - b.depth);
+
+  ctx.save();
+  ctx.fillStyle = 'rgba(9, 13, 24, 0.72)';
+  ctx.strokeStyle = 'rgba(42, 57, 94, 0.75)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(cx - boxSize / 2, cy - boxSize / 2, boxSize, boxSize, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.font = 'bold 10px system-ui,sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  axes.forEach((axis) => {
+    const ex = cx + axis.sx * axisLen;
+    const ey = cy - axis.sy * axisLen;
+    ctx.strokeStyle = axis.color;
+    ctx.lineWidth = 1.75;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+
+    ctx.fillStyle = axis.color;
+    ctx.fillText(axis.label, cx + axis.sx * (axisLen + 8), cy - axis.sy * (axisLen + 8));
+  });
+
+  ctx.fillStyle = '#e6ecf5';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 }
 
 // Dibuja las trayectorias acumuladas de todos los cuerpos en pantalla.
@@ -654,36 +754,32 @@ function drawTexturedSphere(body, screenPos, radiusPx) {
   ctx.restore();
 }
 
-// Limpia el lienzo y dibuja el eje, las estelas, los cuerpos ordenados por Z y la escala.
+// Limpia el lienzo y dibuja las estelas, los cuerpos ordenados por profundidad, el gizmo 3D y la escala.
 function render() {
   if (!width || !height) return;
   ctx.clearRect(0, 0, width, height);
 
-  const origin = project3DToScreen({ x: 0, y: 0, z: 0 });
-  ctx.strokeStyle = '#1b2742';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(0, origin.y);
-  ctx.lineTo(width, origin.y);
-  ctx.stroke();
-
   drawTrails();
 
-  const sorted = [...bodies].sort((a, b) => a.positionAU.z - b.positionAU.z);
+  const projected = bodies.map((body) => ({
+    body,
+    screen: project3DToScreen(body.positionAU)
+  }));
+  projected.sort((a, b) => a.screen.depth - b.screen.depth);
 
-  sorted.forEach((body) => {
-    const p = project3DToScreen(body.positionAU);
+  projected.forEach(({ body, screen }) => {
     const rawRadiusPx = body.radiusAU * camera.pxPerAU;
     const radiusPx = Math.max(2.5, rawRadiusPx);
 
-    drawTexturedSphere(body, p, radiusPx);
+    drawTexturedSphere(body, screen, radiusPx);
 
     ctx.fillStyle = '#9db2d8';
     ctx.font = '11px system-ui,sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(body.name, p.x, p.y + radiusPx + 14);
+    ctx.fillText(body.name, screen.x, screen.y + radiusPx + 14);
   });
 
+  drawOrientationGizmo();
   formatReadout();
 }
 
@@ -788,10 +884,15 @@ window.addEventListener('blur', () => {
   pressedKeys.clear();
 });
 
+canvas.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+});
+
 canvas.addEventListener('pointerdown', (e) => {
   if (!extraMenu.hidden) setExtraMenuOpen(false);
   canvas.setPointerCapture(e.pointerId);
-  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  const mode = e.pointerType === 'touch' || e.button === 2 ? 'rotate' : 'pan';
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, mode });
   if (pointers.size === 2) {
     lastPinchDist = getPinchDistance();
   }
@@ -800,14 +901,20 @@ canvas.addEventListener('pointerdown', (e) => {
 canvas.addEventListener('pointermove', (e) => {
   if (!pointers.has(e.pointerId)) return;
   const prev = pointers.get(e.pointerId);
-  const curr = { x: e.clientX, y: e.clientY };
+  const curr = { x: e.clientX, y: e.clientY, mode: prev.mode };
   pointers.set(e.pointerId, curr);
 
   if (pointers.size === 1) {
     const dx = curr.x - prev.x;
     const dy = curr.y - prev.y;
-    camera.x -= dx / camera.pxPerAU;
-    camera.y += dy / camera.pxPerAU;
+    if (curr.mode === 'rotate') {
+      const rotSpeed = 0.0065;
+      camera.yaw -= dx * rotSpeed;
+      camera.pitch = Math.max(-camera.maxPitch, Math.min(camera.maxPitch, camera.pitch + dy * rotSpeed));
+      updateCameraBasis();
+    } else {
+      panCameraByScreenPixels(dx, dy);
+    }
   } else if (pointers.size === 2) {
     const dist = getPinchDistance();
     if (lastPinchDist) {
@@ -853,6 +960,7 @@ document.getElementById('btn-reset').addEventListener('click', () => {
 });
 
 window.addEventListener('resize', resize);
+updateCameraBasis();
 loadArrowPanSpeed();
 updateTimeHUD();
 initPhysicsState();
