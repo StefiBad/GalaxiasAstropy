@@ -50,6 +50,48 @@ html, body {
   font-variant-numeric: tabular-nums;
 }
 
+.hud-epoch {
+  padding: 8px 16px;
+  background: rgba(9, 13, 24, 0.94);
+  border-bottom: 1px solid #1b2338;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 2;
+}
+
+.epoch-display {
+  font-size: 0.75rem;
+  color: #9db2d8;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.epoch-display.is-error {
+  color: #f87171;
+}
+
+.epoch-controls {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+#epoch-input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  background: #101729;
+  color: #e6ecf5;
+  border: 1px solid #263354;
+  border-radius: 8px;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  color-scheme: dark;
+}
+
 #viewport {
   flex: 1;
   position: relative;
@@ -93,6 +135,7 @@ html, body {
   color: #fbbf24;
 }
 
+.hud-epoch button,
 .hud-time button,
 .hud-bottom button {
   background: #141c30;
@@ -100,6 +143,11 @@ html, body {
   border: 1px solid #263354;
   border-radius: 8px;
   cursor: pointer;
+}
+
+.hud-epoch button {
+  padding: 6px 10px;
+  font-size: 0.78rem;
 }
 
 .hud-time button {
@@ -130,12 +178,14 @@ html, body {
 }
 
 @media (hover: hover) {
+  .hud-epoch button:hover,
   .hud-time button:hover,
   .hud-bottom button:hover {
     background: #1e2a47;
   }
 }
 
+.hud-epoch button:active,
 .hud-time button:active,
 .hud-bottom button:active {
   background: #2a3a61;

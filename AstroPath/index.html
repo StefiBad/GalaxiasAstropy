@@ -13,6 +13,15 @@
       <div class="hud-readout" id="scale-readout">Escala: 1.00 UA</div>
     </header>
 
+    <section class="hud-epoch" aria-label="Fecha de efemérides">
+      <div class="epoch-display" id="epoch-display">Época: cargando...</div>
+      <div class="epoch-controls">
+        <input id="epoch-input" type="datetime-local" step="1">
+        <button id="btn-epoch-go" type="button">Ir</button>
+        <button id="btn-epoch-now" type="button">Hoy</button>
+      </div>
+    </section>
+
     <main id="viewport">
       <canvas id="space-canvas"></canvas>
     </main>
