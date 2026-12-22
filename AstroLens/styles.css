@@ -190,3 +190,39 @@ html, body {
 .hud-bottom button:active {
   background: #2a3a61;
 }
+
+@media (min-width: 900px) and (hover: hover) {
+  #app-shell {
+    max-width: 100%;
+    width: 100%;
+    border-left: none;
+    border-right: none;
+  }
+
+  .hud-epoch {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .epoch-controls {
+    flex: 0 1 420px;
+  }
+
+  .hud-time {
+    justify-content: center;
+  }
+
+  .time-readout {
+    flex: 0 0 220px;
+  }
+
+  .hud-bottom {
+    justify-content: center;
+  }
+
+  .hud-bottom button {
+    flex: 0 1 180px;
+  }
+}
