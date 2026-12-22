@@ -58,7 +58,7 @@ pip install astropy
 
 #### 2. Descargar o clonar el repositorio
 ```bash
-git clone <URL-DEL-REPOSITORIO>
+git clone <https://github.com/StefiBad/GalaxiasAstropy>
 cd GalaxiasAstropy/AstroLens
 ```
 
