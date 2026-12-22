@@ -1,0 +1,9 @@
+services:
+  astrolens:
+    build: .
+    container_name: astrolens
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./ephemeris.json:/app/ephemeris.json:ro
+    restart: unless-stopped
