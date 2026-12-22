@@ -68,6 +68,51 @@ html, body {
   cursor: grabbing;
 }
 
+.hud-time {
+  padding: 8px 16px;
+  background: rgba(9, 13, 24, 0.94);
+  border-top: 1px solid #1b2338;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  z-index: 2;
+}
+
+.time-readout {
+  flex: 1;
+  text-align: center;
+  font-size: 0.78rem;
+  color: #a8c7fa;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.time-readout.is-paused {
+  color: #fbbf24;
+}
+
+.hud-time button,
+.hud-bottom button {
+  background: #141c30;
+  color: #e6ecf5;
+  border: 1px solid #263354;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.hud-time button {
+  padding: 7px 11px;
+  font-size: 0.82rem;
+}
+
+.hud-time button.is-active {
+  background: #25365e;
+  border-color: #5b8def;
+  color: #ffffff;
+}
+
 .hud-bottom {
   padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
   background: rgba(9, 13, 24, 0.9);
@@ -81,20 +126,17 @@ html, body {
 .hud-bottom button {
   flex: 1;
   padding: 10px 0;
-  background: #141c30;
-  color: #e6ecf5;
-  border: 1px solid #263354;
-  border-radius: 8px;
   font-size: 0.9rem;
-  cursor: pointer;
 }
 
 @media (hover: hover) {
+  .hud-time button:hover,
   .hud-bottom button:hover {
     background: #1e2a47;
   }
 }
 
+.hud-time button:active,
 .hud-bottom button:active {
   background: #2a3a61;
 }

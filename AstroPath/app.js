@@ -1,9 +1,24 @@
-// Estado base
 const canvas = document.getElementById('space-canvas');
 const ctx = canvas.getContext('2d');
 const readout = document.getElementById('scale-readout');
+const timeReadout = document.getElementById('time-readout');
+const btnPause = document.getElementById('btn-time-pause');
+const btnSlower = document.getElementById('btn-time-slower');
+const btnFaster = document.getElementById('btn-time-faster');
+
 const KM_FALLBACK = 149597870.7;
 const bodies = typeof CELESTIAL_BODIES !== 'undefined' ? CELESTIAL_BODIES : [];
+
+const TIME_SCALES = [
+  1,
+  60,
+  3600,
+  86400,
+  86400 * 2,
+  86400 * 7,
+  86400 * 14,
+  86400 * 30
+];
 
 const camera = {
   x: 0.00128,
@@ -14,10 +29,10 @@ const camera = {
   maxPxPerAU: 5000000
 };
 
-// Simulación física
 const sim = {
   running: true,
-  simSecondsPerRealSecond: 86400 * 2, // 2 días por segundo real
+  scaleIndex: 4,
+  simSecondsPerRealSecond: 86400 * 2,
   fixedSubstepSec: 120,
   accumulatorSec: 0,
   trailMaxPoints: 240,
@@ -27,11 +42,46 @@ const sim = {
 };
 
 const pointers = new Map();
+const pressedKeys = new Set();
 const textureCache = new Map();
 let lastPinchDist = null;
 let width = 0;
 let height = 0;
 let lastFrameTime = performance.now();
+
+function formatDurationPerSec(sec) {
+  if (sec === 0) return '0 s/s';
+  if (sec < 60) return `${sec} s/s`;
+  if (sec < 3600) return `${(sec / 60).toFixed(sec % 60 === 0 ? 0 : 1)} min/s`;
+  if (sec < 86400) return `${(sec / 3600).toFixed(sec % 3600 === 0 ? 0 : 1)} h/s`;
+  const days = sec / 86400;
+  return `${Number.isInteger(days) ? days : days.toFixed(1)} d/s`;
+}
+
+function updateTimeHUD() {
+  const rate = sim.running ? sim.simSecondsPerRealSecond : 0;
+  const factorText = rate.toLocaleString('es-ES');
+  if (!sim.running) {
+    timeReadout.textContent = 'PAUSA · 0 s/s (0×)';
+    timeReadout.classList.add('is-paused');
+    btnPause.textContent = 'Seguir';
+    btnPause.classList.add('is-active');
+  } else {
+    timeReadout.textContent = `${formatDurationPerSec(rate)} (${factorText}×)`;
+    timeReadout.classList.remove('is-paused');
+    btnPause.textContent = 'Pausa';
+    btnPause.classList.remove('is-active');
+  }
+  btnSlower.disabled = !sim.running && sim.scaleIndex === 0 ? false : sim.scaleIndex === 0;
+  btnFaster.disabled = sim.scaleIndex === TIME_SCALES.length - 1;
+}
+
+function setTimeScaleIndex(nextIndex) {
+  sim.scaleIndex = Math.max(0, Math.min(TIME_SCALES.length - 1, nextIndex));
+  sim.simSecondsPerRealSecond = TIME_SCALES[sim.scaleIndex];
+  sim.accumulatorSec = 0;
+  updateTimeHUD();
+}
 
 function initPhysicsState() {
   bodies.forEach((b) => {
@@ -96,7 +146,6 @@ function stepVelocityVerlet(dtSec) {
   const kmPerAU = typeof KM_PER_AU !== 'undefined' ? KM_PER_AU : KM_FALLBACK;
   const halfDt = 0.5 * dtSec;
 
-  // 1) Media actualización de velocidad + actualización de posición
   for (let i = 0; i < bodies.length; i++) {
     const b = bodies[i];
     const vxHalf = b.velocityKmS.x + b.accelKmS2.x * halfDt;
@@ -112,10 +161,8 @@ function stepVelocityVerlet(dtSec) {
     b.velocityKmS.z = vzHalf;
   }
 
-  // 2) Nueva aceleración en las posiciones actualizadas
   computeAccelerations();
 
-  // 3) Completar velocidad
   for (let i = 0; i < bodies.length; i++) {
     const b = bodies[i];
     b.velocityKmS.x += b.accelKmS2.x * halfDt;
@@ -140,12 +187,42 @@ function advanceSimulation(realDeltaSec) {
   const clampedReal = Math.min(realDeltaSec, 0.1);
   sim.accumulatorSec += clampedReal * sim.simSecondsPerRealSecond;
 
+  const dynamicSubstep = Math.max(
+    sim.fixedSubstepSec,
+    sim.simSecondsPerRealSecond / 120
+  );
   let steps = 0;
   const maxStepsPerFrame = 400;
-  while (sim.accumulatorSec >= sim.fixedSubstepSec && steps < maxStepsPerFrame) {
-    stepVelocityVerlet(sim.fixedSubstepSec);
-    sim.accumulatorSec -= sim.fixedSubstepSec;
+  while (sim.accumulatorSec >= dynamicSubstep && steps < maxStepsPerFrame) {
+    stepVelocityVerlet(dynamicSubstep);
+    sim.accumulatorSec -= dynamicSubstep;
     steps++;
+  }
+}
+
+function updateKeyboardCamera(realDeltaSec) {
+  const clampedReal = Math.min(realDeltaSec, 0.1);
+  const panSpeedPxPerSec = 420;
+  let dxPx = 0;
+  let dyPx = 0;
+
+  if (pressedKeys.has('ArrowLeft')) dxPx -= panSpeedPxPerSec * clampedReal;
+  if (pressedKeys.has('ArrowRight')) dxPx += panSpeedPxPerSec * clampedReal;
+  if (pressedKeys.has('ArrowUp')) dyPx -= panSpeedPxPerSec * clampedReal;
+  if (pressedKeys.has('ArrowDown')) dyPx += panSpeedPxPerSec * clampedReal;
+
+  if (dxPx !== 0 || dyPx !== 0) {
+    camera.x += dxPx / camera.pxPerAU;
+    camera.y -= dyPx / camera.pxPerAU;
+  }
+
+  const zoomRatePerSec = 2.4;
+  let zoomFactor = 1;
+  if (pressedKeys.has('KeyI')) zoomFactor *= Math.exp(zoomRatePerSec * clampedReal);
+  if (pressedKeys.has('KeyO')) zoomFactor *= Math.exp(-zoomRatePerSec * clampedReal);
+
+  if (zoomFactor !== 1) {
+    camera.pxPerAU = clampZoom(camera.pxPerAU * zoomFactor);
   }
 }
 
@@ -245,7 +322,6 @@ function drawTexturedSphere(body, screenPos, radiusPx) {
     ctx.fillRect(screenPos.x - radiusPx, screenPos.y - radiusPx, radiusPx * 2, radiusPx * 2);
   }
 
-  // Sombreado esférico básico
   const grad = ctx.createRadialGradient(
     screenPos.x - radiusPx * 0.35,
     screenPos.y - radiusPx * 0.35,
@@ -267,7 +343,6 @@ function render() {
   if (!width || !height) return;
   ctx.clearRect(0, 0, width, height);
 
-  // Eje de referencia
   const origin = project3DToScreen({ x: 0, y: 0, z: 0 });
   ctx.strokeStyle = '#1b2742';
   ctx.lineWidth = 1;
@@ -278,7 +353,6 @@ function render() {
 
   drawTrails();
 
-  // Ordenar por profundidad Z
   const sorted = [...bodies].sort((a, b) => a.positionAU.z - b.positionAU.z);
 
   sorted.forEach((body) => {
@@ -300,6 +374,7 @@ function render() {
 function loop(now) {
   const realDeltaSec = (now - lastFrameTime) / 1000;
   lastFrameTime = now;
+  updateKeyboardCamera(realDeltaSec);
   advanceSimulation(realDeltaSec);
   render();
   requestAnimationFrame(loop);
@@ -311,6 +386,29 @@ function getPinchDistance() {
   const dy = pts[0].y - pts[1].y;
   return Math.hypot(dx, dy);
 }
+
+function isTypingTarget(target) {
+  if (!target) return false;
+  const tag = target.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+}
+
+window.addEventListener('keydown', (e) => {
+  if (isTypingTarget(e.target)) return;
+  const tracked = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyI', 'KeyO'];
+  if (tracked.includes(e.code)) {
+    e.preventDefault();
+    pressedKeys.add(e.code);
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  pressedKeys.delete(e.code);
+});
+
+window.addEventListener('blur', () => {
+  pressedKeys.clear();
+});
 
 canvas.addEventListener('pointerdown', (e) => {
   canvas.setPointerCapture(e.pointerId);
@@ -355,6 +453,19 @@ canvas.addEventListener('wheel', (e) => {
   camera.pxPerAU = clampZoom(camera.pxPerAU * factor);
 }, { passive: false });
 
+btnPause.addEventListener('click', () => {
+  sim.running = !sim.running;
+  updateTimeHUD();
+});
+
+btnSlower.addEventListener('click', () => {
+  setTimeScaleIndex(sim.scaleIndex - 1);
+});
+
+btnFaster.addEventListener('click', () => {
+  setTimeScaleIndex(sim.scaleIndex + 1);
+});
+
 document.getElementById('btn-zoom-in').addEventListener('click', () => {
   camera.pxPerAU = clampZoom(camera.pxPerAU * 1.5);
 });
@@ -371,6 +482,7 @@ document.getElementById('btn-reset').addEventListener('click', () => {
 });
 
 window.addEventListener('resize', resize);
+updateTimeHUD();
 initPhysicsState();
 preloadTextures();
 resize();
